@@ -1,0 +1,126 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+//////////////////////////////////////////////////////
+// ENUMS (safer than raw strings)
+//////////////////////////////////////////////////////
+
+enum Role {
+  user
+  assistant
+  system
+}
+
+enum MessageStatus {
+  pending
+  completed
+  failed
+}
+
+//////////////////////////////////////////////////////
+// CHAT MODEL
+//////////////////////////////////////////////////////
+
+model Chat {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+
+  userId String @db.ObjectId
+
+  title       String
+  lastMessage String?
+
+  defaultModel String // "openai", "gemini"
+
+  isArchived Boolean @default(false)
+
+  totalMessages Int @default(0)
+  totalTokens   Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
+//////////////////////////////////////////////////////
+// MESSAGE MODEL (CORE)
+//////////////////////////////////////////////////////
+
+model Message {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+
+  chatId String  @db.ObjectId
+  userId String? @db.ObjectId
+
+  role Role
+
+  content String
+
+  model String? // which AI model generated this
+
+  attachments Json? // [{ type: "image", url: "..." }]
+
+  usage Json? // { promptTokens, completionTokens, totalTokens }
+
+  status MessageStatus @default(pending)
+
+  error Json? // { message, code }
+
+  isStreaming Boolean @default(false) // future streaming support
+
+  createdAt DateTime @default(now())
+
+  @@index([chatId, createdAt])
+  @@index([userId])
+}
+
+//////////////////////////////////////////////////////
+// USAGE LOG (BILLING / ANALYTICS)
+//////////////////////////////////////////////////////
+
+model UsageLog {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+
+  userId    String @db.ObjectId
+  chatId    String @db.ObjectId
+  messageId String @db.ObjectId
+
+  model String
+
+  tokens Int
+  cost   Float
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+//////////////////////////////////////////////////////
+// MODEL CONFIG (DYNAMIC MODEL CONTROL)
+//////////////////////////////////////////////////////
+
+model ModelConfig {
+  id String @id @default(auto()) @map("_id") @db.ObjectId
+
+  name     String  @unique // "openai", "gemini"
+  isActive Boolean @default(true)
+
+  maxTokens Int
+
+  pricing Json // { input: 0.001, output: 0.002 }
+
+  createdAt DateTime @default(now())
+}
